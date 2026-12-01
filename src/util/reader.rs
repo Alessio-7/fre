@@ -27,23 +27,28 @@ pub fn read_config() -> Result<Value> {
     read_json(BufReader::new(f)).map_err(|e| eyre!(e.to_string()))
 }
 
+pub fn extension_from_name(fname: &str) -> Option<&str> {
+    let i = fname.rfind('.').unwrap_or(fname.len() - 1);
+    if i < fname.len() - 1 {
+        fname.get(i + 1..)
+    } else {
+        None
+    }
+}
+
 fn convert_file_type(ftype: _FileType, fname: &str) -> FileType {
     if ftype.is_dir() {
         FileType::Dir
     } else if ftype.is_symlink() {
         FileType::Symlink
-    } else {
-        let i = fname.rfind('.').unwrap_or(fname.len() - 1);
-        if i < fname.len() - 1 {
-            let extension = fname.get(i + 1..).unwrap_or("");
-            match extension {
-                "pdf" => FileType::Pdf,
-                "png" | "jpg" | "jpeg" | "webp" | "tif" | "svg" => FileType::Image,
-                _ => FileType::File(extension.to_string()),
-            }
-        } else {
-            FileType::Error
+    } else if let Some(extension) = extension_from_name(fname) {
+        match extension {
+            "pdf" => FileType::Pdf,
+            "png" | "jpg" | "jpeg" | "webp" | "tif" | "svg" => FileType::Image,
+            _ => FileType::File(extension.to_string()),
         }
+    } else {
+        FileType::Error
     }
 }
 pub(super) fn read_file(path: &String, sort_fun: fn(Vec<FileInfo>) -> Vec<FileInfo>) -> FileInfo {

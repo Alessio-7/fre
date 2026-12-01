@@ -59,7 +59,7 @@ pub(super) struct DirWidget {
 impl DirWidget {
     pub(super) fn update(&mut self, pm: &PathManager) {
         self.path_widget.path = pm.path.clone();
-        self.path_widget.filter = pm.get_filter();
+        self.path_widget.filter = pm.get_filter().map(str::to_string);
         self.list_items = pm
             .get_dir_list()
             .iter()

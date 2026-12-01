@@ -8,7 +8,7 @@ fn sort(mut v: Vec<FileInfo>) -> Vec<FileInfo> {
     v
 }
 
-fn concat_path(path1: &String, path2: &String) -> String {
+fn concat_path(path1: &str, path2: &str) -> String {
     if path1.ends_with('/') {
         format!("{}{}", path1, path2)
     } else {
@@ -38,6 +38,14 @@ impl PathManager {
     pub fn reload_path(&mut self) -> Result<()> {
         self.dir_list = sort(reader::read_from_path(&self.path)?);
         self.clear_filter();
+        Ok(())
+    }
+
+    pub fn reload_path_and_filter(&mut self) -> Result<()> {
+        let f = self.filter.clone();
+        self.reload_path()?;
+        self.filter = f;
+        self.filter_dir_list_word();
         Ok(())
     }
 
@@ -83,11 +91,11 @@ impl PathManager {
         self.filter_dir_list_word();
     }
 
-    pub fn get_filter(&self) -> Option<String> {
+    pub fn get_filter(&self) -> Option<&str> {
         if self.filter.is_empty() {
             None
         } else {
-            Some(self.filter.clone())
+            Some(&self.filter)
         }
     }
 
@@ -219,7 +227,7 @@ impl PathManager {
     pub fn paste_selected(&mut self) -> Result<()> {
         if !self.copy_path.is_empty() {
             let file_name = self.copy_path.rsplit('/').next().unwrap();
-            let new_path = concat_path(&self.path, &file_name.to_string());
+            let new_path = concat_path(&self.path, file_name);
             if self.do_cut {
                 std::fs::rename(&self.copy_path, &new_path)?;
             } else {
@@ -237,19 +245,27 @@ impl PathManager {
         } else {
             std::fs::remove_file(p)?;
         }
-        let f = self.filter.clone();
-        self.reload_path()?;
-        self.filter = f;
-        self.filter_dir_list_word();
+        self.reload_path_and_filter()?;
         Ok(())
     }
 
-    pub fn rename_selected(&mut self, new_name: String) -> Result<()> {
+    pub fn new_file(&mut self, name: &str) -> Result<()> {
+        let p = concat_path(&self.path, name);
+        if reader::extension_from_name(name).is_some() {
+            std::fs::write(p, "")?;
+        } else {
+            std::fs::create_dir(p)?;
+        }
+        self.reload_path_and_filter()?;
+        Ok(())
+    }
+
+    pub fn rename_selected(&mut self, new_name: &str) -> Result<()> {
         let p = self.get_selected_path()?;
-        let new_path = concat_path(&self.path, &new_name);
+        let new_path = concat_path(&self.path, new_name);
         std::fs::rename(p, new_path)?;
         self.reload_path()?;
-        self.select_by_name(&new_name)
+        self.select_by_name(new_name)
     }
 
     pub fn open_selected(&self) -> Result<()> {

@@ -12,7 +12,17 @@ use ratatui::{
     style::Stylize,
     widgets::{Block, Paragraph},
 };
-use std::{collections::HashMap, process::{Command, Stdio}, str::FromStr};
+use std::{
+    collections::HashMap,
+    process::{Command, Stdio},
+    str::FromStr,
+};
+
+#[derive(Debug)]
+enum TextInputMode {
+    New,
+    Rename,
+}
 
 #[derive(Debug)]
 pub struct App {
@@ -25,6 +35,7 @@ pub struct App {
     toggle_preview: bool,
     keybindings: HashMap<KeyCombination, String>,
     in_text_input_mode: bool,
+    text_input_mode: TextInputMode,
     text_input_widget: TextInputWidget,
 }
 
@@ -39,6 +50,7 @@ impl Default for App {
             prev_widget: PreviewWidget::default(),
             toggle_preview: false,
             keybindings: HashMap::new(),
+            text_input_mode: TextInputMode::New,
             in_text_input_mode: false,
             text_input_widget: TextInputWidget::default(),
         }
@@ -136,8 +148,14 @@ impl App {
                     self.in_text_input_mode = false;
                 } else if self.text_input_widget.key_event(key_combination) {
                     self.in_text_input_mode = false;
-                    self.path_manager
-                        .rename_selected(self.text_input_widget.text.clone())?;
+                    match self.text_input_mode {
+                        TextInputMode::New => {
+                            self.path_manager.new_file(&self.text_input_widget.text)?
+                        }
+                        TextInputMode::Rename => self
+                            .path_manager
+                            .rename_selected(&self.text_input_widget.text)?,
+                    }
                 }
             } else if self.keybindings.contains_key(&key_combination) {
                 match self.keybindings[&key_combination].as_str() {
@@ -163,10 +181,16 @@ impl App {
                     "cut" => self.path_manager.cut_selected()?,
                     "copy" => self.path_manager.copy_selected()?,
                     "paste" => self.path_manager.paste_selected()?,
-                    "new" => return Err(eyre!("IMPLEMENT")),
+                    "new" => {
+                        self.in_text_input_mode = true;
+                        self.text_input_mode = TextInputMode::New;
+                        self.text_input_widget
+                            .update("New File:".to_string(), "".to_string());
+                    }
                     "delete" => self.path_manager.delete_selected()?,
                     "rename" => {
                         self.in_text_input_mode = true;
+                        self.text_input_mode = TextInputMode::Rename;
                         self.text_input_widget.update(
                             "Rename File:".to_string(),
                             self.path_manager.get_selected_name()?,
@@ -185,7 +209,8 @@ impl App {
 
                     "clear_filter" => self.path_manager.clear_filter(),
                     comm => {
-                        let full_cmd = comm.replace("{path}", &self.path_manager.get_selected_path()?);
+                        let full_cmd =
+                            comm.replace("{path}", &self.path_manager.get_selected_path()?);
                         let mut parts = full_cmd.split_whitespace();
                         if let Some(program) = parts.next() {
                             Command::new(program)
@@ -194,7 +219,7 @@ impl App {
                                 .stdout(Stdio::null())
                                 .status()?;
                             self.path_manager.reload_path()?;
-                        }else {
+                        } else {
                             return Err(eyre!("Could not execute command \n{}", comm));
                         }
                     }
